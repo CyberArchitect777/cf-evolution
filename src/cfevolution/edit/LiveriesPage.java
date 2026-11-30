@@ -484,14 +484,19 @@ public final class LiveriesPage
     public static final String TEAM_ONE_NOTE = "Team slot 1 has two designs. Close to the camera the game draws its own car, "
         + "whose nose has no Nose angle part, so that colour is not seen there. Further away it looks like every other "
         + "team's car. The buttons show either.";
-    public static final String[] CLOSE_UP_VIEWS = { "Front", "Side", "Rear" };
-    /** Each view's heading: 180 in front, 90 the right side with the nose to the right, 0 behind. */
-    private static final int[] CLOSE_UP_VIEW_HEADINGS = { 180, 90, 0 };
+    /** The view buttons (Hrvoje, 2026-11-29: Angled added, and made the view shown first). */
+    public static final String[] CLOSE_UP_VIEWS = { "Front", "Angled", "Side", "Rear" };
+    /** Each view's heading (CarModel: 0 behind, 180 in front, 90 the right side, nose to the right): Front;
+        Angled halfway to Side, the front left wheel nearest; Side, the left side, front on the left, back on
+        the right (Hrvoje, 2026-11-29; it was the right side); Rear. */
+    private static final int[] CLOSE_UP_VIEW_HEADINGS = { 180, 225, 270, 0 };
     /** The car turns in steps of this many degrees. */
     public static final int HEADING_STEP = 5;
     public static final int HEADINGS = 360 / HEADING_STEP;
-    /** The heading shown first: in front and to the side, where nearly every part shows. */
-    public static final int START_HEADING = 140 / HEADING_STEP;
+    /** The Turn bar starts at the Front view (Hrvoje, 2026-11-29): position p is FRONT + p steps round. */
+    private static final int FRONT = 180;
+    /** The position shown first: Angled (Hrvoje, 2026-11-29; before, 140 degrees). */
+    public static final int START_HEADING = closeUpHeading(1);
     /**
      * The car is drawn in the game's own pixels, which the game's 4:3 screen shows 1.2
      * times as tall as wide; the editor enlarges each one to 2.5 pixels across and 3
@@ -500,10 +505,16 @@ public final class LiveriesPage
      */
     private static final int ACROSS_TIMES_2 = 5, DOWN = 3;
 
-    /** Heading step (0 to HEADINGS - 1) of a view. */
+    /** The Turn bar's position (0 to HEADINGS - 1, 0 = Front) of a view. */
     public static int closeUpHeading(int view)
     {
-        return CLOSE_UP_VIEW_HEADINGS[view] / HEADING_STEP;
+        return ((CLOSE_UP_VIEW_HEADINGS[view] - FRONT + 360) % 360) / HEADING_STEP;
+    }
+
+    /** The car's heading in degrees at a Turn bar position. */
+    public static int headingAt(int position)
+    {
+        return (FRONT + position * HEADING_STEP) % 360;
     }
 
     /** Whose helmet the close-up car wears: the team's first driver, else its second, else -1 (a plain helmet). */
@@ -522,7 +533,7 @@ public final class LiveriesPage
         slot 1 is drawn with its own (McLaren) car unless usualDesign asks for the one the game uses further away. */
     public static GameSprites.Sprite closeUp(CarModel model, GameSprites sprites, int team, int headingStep, boolean usualDesign)
     {
-        return enlarged(model.draw(sprites, headingStep * HEADING_STEP, team == 0 && !usualDesign, true));
+        return enlarged(model.draw(sprites, headingAt(headingStep), team == 0 && !usualDesign, true));
     }
 
     /** A picture in the game's pixels made larger without smoothing, in the shape chosen (PixelShape). */
