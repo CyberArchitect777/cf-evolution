@@ -74,6 +74,8 @@ public final class PictureFilePage
     public final boolean small;
     private final List<Integer> items = new ArrayList<Integer>();
     private final List<String> names = new ArrayList<String>();
+    /** HELMETS.DAT: the driver whose name each helmet's entry shows (empty for "Car n"). */
+    private final List<String> helmetDrivers = new ArrayList<String>();
     private int[] smallPalette;
     private int colour = 15;
     private boolean replaceMode;
@@ -99,7 +101,10 @@ public final class PictureFilePage
             int n = items.size();
             items.add(i);
             if (upper.startsWith("HELMETS"))
-                names.add(drivers != null && n < drivers.length && drivers[n].length() > 0 ? (n + 1) + "  " + drivers[n] : "Car " + (n + 1));
+            {
+                helmetDrivers.add(drivers != null && n < drivers.length ? drivers[n] : "");
+                names.add(helmetName(n));
+            }
             else if (upper.startsWith("TRACKPIX"))
                 names.add(n < 16 ? (n + 1) + "  " + GameFolder.CIRCUIT_NAMES[n] : (n + 1) + "  Circuit selection screen");
             else if (upper.startsWith("FLAGS"))
@@ -111,6 +116,77 @@ public final class PictureFilePage
         }
         if (small)
             smallPalette = defaultSmallPalette(game);
+        synchronized (OPEN)
+        {
+            OPEN.add(new java.lang.ref.WeakReference<PictureFilePage>(this));
+        }
+    }
+
+    private String helmetName(int n)
+    {
+        String driver = helmetDrivers.get(n);
+        return driver.length() > 0 ? (n + 1) + "  " + driver : "Car " + (n + 1);
+    }
+
+    // --- keeping an open HELMETS.DAT in step with GP.EXE's saves (2026-12-01) ----
+
+    /** Every page made, so menu helmet swaps written to a HELMETS.DAT by saving GP.EXE reach a copy of it
+        open for editing. Weak: a page whose tab or screen has gone is simply dropped. */
+    private static final List<java.lang.ref.WeakReference<PictureFilePage>> OPEN =
+        new ArrayList<java.lang.ref.WeakReference<PictureFilePage>>();
+
+    static
+    {
+        cfevolution.data.executable.Executable.addMenuHelmetsListener(
+            new cfevolution.data.executable.Executable.MenuHelmetsListener() {
+                public void swapped(File helmets, List<int[]> swaps) { menuHelmetsSwapped(helmets, swaps); }
+            });
+    }
+
+    /** Saving GP.EXE (or Revert File on it) swapped these menu helmets (car numbers) in this file on disk:
+        every open page of the file makes the same swaps in its copy, and in the copy Revert Picture goes
+        back to, so its own unsaved changes are kept and saving it does not undo the swaps. */
+    static void menuHelmetsSwapped(File helmets, List<int[]> swaps)
+    {
+        List<PictureFilePage> pages = new ArrayList<PictureFilePage>();
+        synchronized (OPEN)
+        {
+            for (java.util.Iterator<java.lang.ref.WeakReference<PictureFilePage>> i = OPEN.iterator(); i.hasNext(); )
+            {
+                PictureFilePage page = i.next().get();
+                if (page == null)
+                    i.remove();
+                else if (sameFile(page.file, helmets))
+                    pages.add(page);
+            }
+        }
+        for (PictureFilePage page : pages)
+            page.swapHelmets(swaps);
+    }
+
+    private static boolean sameFile(File a, File b)
+    {
+        File pa = a.getAbsoluteFile().getParentFile(), pb = b.getAbsoluteFile().getParentFile();
+        return a.getName().equalsIgnoreCase(b.getName()) && pa != null && pb != null
+            && pa.toPath().normalize().equals(pb.toPath().normalize());
+    }
+
+    private void swapHelmets(List<int[]> swaps)
+    {
+        if (!small || !upper.startsWith("HELMETS"))
+            return;
+        for (int[] s : swaps)
+        {
+            int a = s[0], b = s[1];
+            if (a < 0 || b < 0 || a >= items.size() || b >= items.size())
+                continue;
+            pictures.swapItems(items.get(a), items.get(b));
+            if (Math.max(items.get(a), items.get(b)) < original.getItemCount())
+                original.swapItems(items.get(a), items.get(b));
+            java.util.Collections.swap(helmetDrivers, a, b);
+            names.set(a, helmetName(a));
+            names.set(b, helmetName(b));
+        }
     }
 
     public String title()

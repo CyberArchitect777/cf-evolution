@@ -268,6 +268,7 @@ public class Executable
             return;
         File file = menuHelmetsFile();
         if (file != null && swapMenuHelmetsIn(file, menuHelmetSwaps))
+        {
             synchronized (WRITTEN)
             {
                 java.util.List<int[]> w = WRITTEN.get(key(gameFile));
@@ -275,7 +276,31 @@ public class Executable
                     WRITTEN.put(key(gameFile), w = new java.util.ArrayList<int[]>());
                 w.addAll(menuHelmetSwaps);
             }
+            tellMenuHelmetsListeners(file, new java.util.ArrayList<int[]>(menuHelmetSwaps));
+        }
         menuHelmetSwaps.clear();
+    }
+
+    /** Told when menu helmet pictures are swapped in a HELMETS.DAT on disk (2026-12-01), so a copy of it
+        open for editing (cfevolution.edit.PictureFilePage) makes the same swaps and saving it later does
+        not put the old order back. */
+    public interface MenuHelmetsListener
+    {
+        void swapped(File helmets, java.util.List<int[]> swaps);
+    }
+
+    private static final java.util.List<MenuHelmetsListener> MENU_HELMETS_LISTENERS =
+        new java.util.concurrent.CopyOnWriteArrayList<MenuHelmetsListener>();
+
+    public static void addMenuHelmetsListener(MenuHelmetsListener l)
+    {
+        MENU_HELMETS_LISTENERS.add(l);
+    }
+
+    private static void tellMenuHelmetsListeners(File helmets, java.util.List<int[]> swaps)
+    {
+        for (MenuHelmetsListener l : MENU_HELMETS_LISTENERS)
+            l.swapped(helmets, swaps);
     }
 
     /** Menu helmet swaps written to HELMETS.DAT by saving each executable since it was opened. */
@@ -338,8 +363,8 @@ public class Executable
         String[] names = folder == null ? null : folder.list();
         if (names != null)
             for (String n : names)
-                if (n.equalsIgnoreCase("HELMETS.DAT"))
-                    swapMenuHelmetsIn(new File(folder, n), back);
+                if (n.equalsIgnoreCase("HELMETS.DAT") && swapMenuHelmetsIn(new File(folder, n), back))
+                    tellMenuHelmetsListeners(new File(folder, n), back);
     }
 
     /** The executable was opened again, or its folder reverted: what is on disk now is the starting point. */

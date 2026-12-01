@@ -57,7 +57,11 @@ public class PictureFileTab extends JPanel implements EditorTab
         this.fileName = fileName;
         this.mainWindow = mainWindow;
         this.page = new PictureFilePage(pictures, MediaContainer.load(new File(fileName)), new File(fileName), game);
-        list = new JList<String>(page.names().toArray(new String[0]));
+        // Read from the page each time it is drawn: saving GP.EXE can swap menu helmets, and their names, in it
+        list = new JList<String>(new javax.swing.AbstractListModel<String>() {
+            public int getSize() { return page.names().size(); }
+            public String getElementAt(int i) { return page.names().get(i); }
+        });
         list.setName("pictures");
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.addListSelectionListener(new javax.swing.event.ListSelectionListener() {
