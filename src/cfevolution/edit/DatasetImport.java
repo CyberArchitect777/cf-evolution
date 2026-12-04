@@ -75,8 +75,11 @@ public final class DatasetImport
         this.fileName = fileName;
         inFile = GameDataset.groupsIn(dataset);
         possible = data.available();
+        // Ticked to start with: what the file holds, except the other picture files and the circuits, which replace
+        // whole files; menu helmets are ticked when the file has them (owner, 2026-12-01: a carset's helmets were
+        // easily left behind)
         for (DatasetGroup g : DatasetGroup.values())
-            ticked.put(g, inFile.contains(g) && possible.contains(g) && !g.files);
+            ticked.put(g, inFile.contains(g) && possible.contains(g) && (!g.files || g == DatasetGroup.HELMET_PICTURES));
         for (int t = 1; t <= GameDataset.TEAMS; t++)
             if (dataset.hasSection("team " + t))
             {
