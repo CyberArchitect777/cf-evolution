@@ -231,7 +231,7 @@ public class CCLineQuantizer {
     public CCLine quantize() {
         CCLine ccLine = new CCLine();
         CCLineSimulator.State st = simulator.initialState();
-        quantizeFrom(st, geo.segCount + seamOvershoot, true, ccLine);
+        quantizeFrom(st, CCLineSimulator.walkCycle(geo.segCount) + seamOvershoot, true, ccLine);   // one lap of the walk, then the overshoot
         // NOT capped here. quantize()'s contract is to reproduce the profile it
         // is given as faithfully as it can, and callers such as QuantGate and
         // the repair path depend on that. Capping the coaching entries here
@@ -530,7 +530,7 @@ public class CCLineQuantizer {
                 if (dRatio > 1.0) nOff++;
                 if (dRatio > 1.45) nClear++;
             }
-            int nSeam = geo.segCount > 0 ? r.walkedTlu % geo.segCount : 0;
+            int nSeam = geo.segCount > 0 ? CCLineSimulator.walkSeg(r.walkedTlu, geo.segCount) : 0;
             if (nSeam > 0 && nSeam < r.ccLine.length)
                 nHandover = Math.abs(r.ccLine[nSeam] - r.ccLine[nSeam - 1]);
         }
@@ -648,7 +648,7 @@ public class CCLineQuantizer {
             // Corner alignment: candidates may not cross the next profile
             // turn-in, and the exact run up to it is itself a candidate
             // (so the walk can arrive at a corner precisely).
-            int nToBoundary = tluToBoundary[st.walkedTlu % geo.segCount];
+            int nToBoundary = tluToBoundary[CCLineSimulator.walkSeg(st.walkedTlu, geo.segCount)];
 
             for (int li = 0; li < CANDIDATE_LENGTHS.length; li++) {
                 int nLen = CANDIDATE_LENGTHS[li];
@@ -1006,7 +1006,7 @@ public class CCLineQuantizer {
     }
 
     private int segAt(int nTlu) {
-        return nTlu % geo.segCount;
+        return CCLineSimulator.walkSeg(nTlu, geo.segCount);
     }
 
     /** World position of a lateral offset at a Seg — same rotation as the

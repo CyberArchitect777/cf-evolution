@@ -48,7 +48,7 @@ public class CCLineCompletion {
         CCLineSimulator simulator = new CCLineSimulator(geo);
         CCLineSimulator.Result exSim = simulator.run(existing);
         int nExistingTlu = exSim.walkedTlu;
-        int nTargetTlu = geo.segCount + nOvershoot;
+        int nTargetTlu = CCLineSimulator.walkCycle(geo.segCount) + nOvershoot;   // one lap of the walk, then the overshoot
         if (nExistingTlu >= nTargetTlu)
             return null;
 

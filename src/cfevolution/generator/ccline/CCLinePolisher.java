@@ -285,13 +285,13 @@ public class CCLinePolisher {
     /** The lateral step where the line's overshoot hands back to its own
         start. The line is authored longer than the lap, so the last sector
         runs past the start/finish line and re-stamps the opening Segs; the
-        handover is at Seg (walkedTlu mod segCount), between the Seg the tail
+        handover is at the Seg the walk ended on (CCLineSimulator.walkSeg), between the Seg the tail
         stamped last and the first Seg still carrying an early sector's value.
         On the originals this step is 0-4 units. */
     static int seamStep(CCLineEvaluator.Score s, int nSegCount) {
         if (nSegCount <= 1)
             return 0;
-        int nSeam = s.simulation.walkedTlu % nSegCount;
+        int nSeam = CCLineSimulator.walkSeg(s.simulation.walkedTlu, nSegCount);
         if (nSeam <= 0 || nSeam >= nSegCount)
             return 0;
         if (!s.simulation.covered[nSeam] || !s.simulation.covered[nSeam - 1])

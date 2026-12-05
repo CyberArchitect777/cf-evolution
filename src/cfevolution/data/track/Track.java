@@ -932,7 +932,8 @@ public class Track {
                             seg.m_nCCLineSector = nCCLineSector;
 
                             nTrackSegNum++;
-                            if (nTrackSegNum >= m_TrackSegments.nSegNumber)
+                            // the game wraps on reaching the LAST Seg, never stamping it (2026-12-01, see closeLap below)
+                            if (nTrackSegNum >= m_TrackSegments.nSegNumber - 1)
                                     nTrackSegNum = 0;
 
                             seg = m_TrackSegments.getSegAt( nTrackSegNum );
@@ -943,6 +944,17 @@ public class Track {
                 {
                     exc.printStackTrace();
                 }
+        }
+
+        // TCCopySegsFirstLast, after the walk: the last Seg becomes a copy of Seg 0, so the line closes with a
+        // step of exactly 0 (checked against the running game on four circuits, docs/BESTLINE.md)
+        int nLast = m_TrackSegments.nSegNumber - 1;
+        if (nLast > 0 && m_CCLine.size() > 0)
+        {
+            Seg first = m_TrackSegments.getSegAt( 0 ), last = m_TrackSegments.getSegAt( nLast );
+            last.wCCLine = first.wCCLine;
+            last.wCCLineRAngle = first.wCCLineRAngle;
+            last.m_nCCLineSector = first.m_nCCLineSector;
         }
     }
 

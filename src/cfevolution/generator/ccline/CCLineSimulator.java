@@ -120,7 +120,32 @@ public class CCLineSimulator {
         for (Enumeration<CCLineSegment> e = ccLine.elements(); e.hasMoreElements(); )
             runSegment(e.nextElement(), st, result);
         result.walkedTlu = st.walkedTlu;
+        closeLap(result);
         return result;
+    }
+
+    /** Segs the walk goes round before it wraps: one fewer than the track has (2026-12-01, the wrap fix).
+        The game's pAfterLastSeg points AT the last Seg, so its walk wraps to Seg 0 on reaching it and never
+        stamps it; verified against the running game by checksum on four circuits (docs/BESTLINE.md). */
+    public static int walkCycle(int segCount) {
+        return segCount > 1 ? segCount - 1 : Math.max(segCount, 1);
+    }
+
+    /** The Seg the walk is at after nTlu TLU from Seg 0. */
+    public static int walkSeg(int nTlu, int segCount) {
+        return nTlu % walkCycle(segCount);
+    }
+
+    /** What TCCopySegsFirstLast does after the walk: the last Seg, which the walk never stamps, becomes a
+        copy of Seg 0, so the line closes with a step of exactly 0. */
+    public static void closeLap(Result r) {
+        int last = r.ccLine.length - 1;
+        if (last <= 0)
+            return;
+        r.ccLine[last] = r.ccLine[0];
+        r.ccLineRAngle[last] = r.ccLineRAngle[0];
+        r.ccLineSector[last] = r.ccLineSector[0];
+        r.covered[last] = r.covered[0];
     }
 
     /**
@@ -176,7 +201,7 @@ public class CCLineSimulator {
             }
 
             nTrackSegNum++;
-            if (nTrackSegNum >= geo.segCount)
+            if (nTrackSegNum >= walkCycle(geo.segCount))     // the game wraps on reaching the LAST Seg
                 nTrackSegNum = 0;
 
             processCCLineSegment(nTrackSegNum);
