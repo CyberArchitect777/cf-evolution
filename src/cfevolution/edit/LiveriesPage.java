@@ -76,10 +76,10 @@ public final class LiveriesPage
         return tab == HELMETS ? GameLiveries.DRIVERS : GameLiveries.TEAMS;
     }
 
-    /** A row's label: the team, or the car number and its driver. */
+    /** A row's label: the team slot and its team, or the car number and its driver (team slots numbered too, Hrvoje 2026-12-05). */
     public String rowName(int tab, int r)
     {
-        return tab == HELMETS ? (r + 1) + "  " + drivers.getDriverName(r) : teams.getTeamName(r);
+        return (r + 1) + "  " + (tab == HELMETS ? drivers.getDriverName(r) : teams.getTeamName(r));
     }
 
     /** A row's name without its car number. */
@@ -211,21 +211,37 @@ public final class LiveriesPage
     public static final String COPY_COLOUR = "Copy Colour", PASTE_COLOUR = "Paste Colour";
     public static final String HIDE_UNUSED = "Hide Unused Teams";
     public static final String HIDE_UNUSED_TIP = "Leave out teams with no drivers: the game does not show them";
-    public static final String[] ORDERS = { "By car number", "By team" };
-    public static final String ORDER_TIP = "List the helmets by car number, or team by team (each team's first driver, then its second)";
+    /** The helmets' orders; by team is the first shown (Hrvoje, 2026-12-05: "By driver number", by team the default). */
+    public static final String[] ORDERS = { "By driver number", "By team" };
+    public static final int BY_TEAM = 1;
+    public static final String ORDER_TIP = "List the helmets by driver number, or team by team (each team's first driver, then its second)";
 
     public static String clearTip(int tab)
     {
-        return "Make every part of the selected " + rowWord(tab) + "s' " + what(tab) + " white";
+        return tab == HELMETS ? "Make every part of the selected helmets white, except the visor and the visor surround"
+                              : "Make every part of the selected " + rowWord(tab) + "s' " + what(tab) + " white";
     }
 
-    /** Every offered part of these rows white; returns whether anything changed. */
+    /** Shown when Clear Design or Copy is pressed with nothing selected (Hrvoje, 2026-12-05). */
+    public static Message nothingSelected(int tab, String button)
+    {
+        return Message.warning(button, "Select a " + (tab == CARS ? "car" : tab == HELMETS ? "helmet" : "pit crew") + " in the table first.");
+    }
+
+    /** Whether Clear Design leaves a part as it is: a helmet's visor and visor surround (Hrvoje, 2026-12-05). */
+    public static boolean keptByClear(int tab, int part)
+    {
+        return tab == HELMETS && (part == 0 || part == 1);
+    }
+
+    /** Every offered part of these rows white (but a helmet's visor and its surround); returns whether anything changed. */
     public boolean clear(int tab, int[] rows)
     {
         boolean changed = false;
         for (int r : rows)
             for (int p = 0; p < parts(tab).length; p++)
-                changed |= set(tab, r, p, WHITE);
+                if (!keptByClear(tab, p))
+                    changed |= set(tab, r, p, WHITE);
         return changed;
     }
 
@@ -476,12 +492,12 @@ public final class LiveriesPage
      */
     public static final String CAR_TIP = "The car as the game draws it in the chase view and the view from in front, "
         + "from the same height, with the first driver's helmet";
-    public static final String MCLAREN_DESIGN = "Close-up Design", USUAL_DESIGN = "Distant Design";
+    public static final String MCLAREN_DESIGN = "Close-Up Layout", USUAL_DESIGN = "Distant Layout";   // were "... Design" (Hrvoje, 2026-12-05)
     public static final String MCLAREN_DESIGN_TIP = "Team slot 1's own car, which the game draws close to the camera: "
         + "its nose has no Nose angle part";
     public static final String USUAL_DESIGN_TIP = "Team slot 1 further from the camera, where the game draws it like every other team's car";
     /** Shown on the Cars tab while team slot 1 is selected. */
-    public static final String TEAM_ONE_NOTE = "Team slot 1 has two designs. Close to the camera the game draws its own car, "
+    public static final String TEAM_ONE_NOTE = "Team slot 1 has two layouts. Close to the camera the game draws its own car, "
         + "whose nose has no Nose angle part, so that colour is not seen there. Further away it looks like every other "
         + "team's car. The buttons show either.";
     /** The view buttons (Hrvoje, 2026-11-29: Angled added, and made the view shown first). */

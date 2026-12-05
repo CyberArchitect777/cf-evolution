@@ -665,7 +665,7 @@ public class ExecutableActivity extends Activity
     private final int[] liveryPosition = { LiveriesPage.startPosition(0), LiveriesPage.startPosition(1), LiveriesPage.startPosition(2) };
     /** The part last tapped on each tab, shown highlighted; helmets by team; unused teams hidden (Hrvoje, 2026-11-15/16). */
     private final int[] liveryPart = { -1, -1, -1 };
-    private boolean helmetsByTeam;
+    private boolean helmetsByTeam = true;      // by team to start with (Hrvoje, 2026-12-05)
     private final boolean[] hideUnusedTeams = new boolean[3];
     private int fileTab, fileRow;
     private static final int IMPORT_FILE = 41, EXPORT_FILE = 42;
@@ -757,7 +757,7 @@ public class ExecutableActivity extends Activity
 
         // the helmets' order, or hiding the teams with no drivers
         if (tab == LiveriesPage.HELMETS)
-            page.addView(Ui.button(this, "Order: " + LiveriesPage.ORDERS[helmetsByTeam ? 1 : 0], new View.OnClickListener() {
+            page.addView(Ui.button(this, "Order: " + LiveriesPage.ORDERS[helmetsByTeam ? LiveriesPage.BY_TEAM : 0], new View.OnClickListener() {
                 public void onClick(View v) { helmetsByTeam = !helmetsByTeam; again(); }
             }));
         else

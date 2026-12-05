@@ -767,7 +767,8 @@ public class ExecutableWindow extends JPanel implements EditorTab
         final GameLiveries liveries = page.liveries();
         final String[] parts = LiveriesPage.parts(tab);
         final LiveryRows rows = new LiveryRows();
-        rows.order = page.order(tab, false, false);
+        rows.byTeam = tab == LiveriesPage.HELMETS;       // by team to start with (Hrvoje, 2026-12-05)
+        rows.order = page.order(tab, rows.byTeam, false);
         final AbstractTableModel model = new AbstractTableModel() {
             public int getRowCount() { return rows.order.length; }
             public int getColumnCount() { return parts.length + 1; }
@@ -944,9 +945,10 @@ public class ExecutableWindow extends JPanel implements EditorTab
             final JComboBox<String> order = new JComboBox<String>(LiveriesPage.ORDERS);
             order.setName("helmet order");
             order.setToolTipText(LiveriesPage.ORDER_TIP);
+            order.setSelectedIndex(rows.byTeam ? LiveriesPage.BY_TEAM : 0);
             order.addActionListener(new java.awt.event.ActionListener() {
                 public void actionPerformed(java.awt.event.ActionEvent e) {
-                    rows.byTeam = order.getSelectedIndex() == 1;
+                    rows.byTeam = order.getSelectedIndex() == LiveriesPage.BY_TEAM;
                     reorder.run();
                 }
             });
@@ -997,7 +999,10 @@ public class ExecutableWindow extends JPanel implements EditorTab
             public void run() {
                 int r = table.getSelectedRow();
                 if (r < 0)
+                {
+                    cfevolution.gui.MessageBoxes.show(table, LiveriesPage.nothingSelected(tab, "Copy"));
                     return;
+                }
                 copiedDesigns.put(kind, page.design(tab, rows.at(r)));
                 paste.setEnabled(true);
                 copied.setText(page.copiedText(tab, rows.at(r)));
@@ -1042,7 +1047,12 @@ public class ExecutableWindow extends JPanel implements EditorTab
         clear.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent e) {
                 int[] selected = table.getSelectedRows();
-                if (selected.length > 0 && page.clear(tab, rows.at(selected)))
+                if (selected.length == 0)
+                {
+                    cfevolution.gui.MessageBoxes.show(table, LiveriesPage.nothingSelected(tab, LiveriesPage.CLEAR));
+                    return;
+                }
+                if (page.clear(tab, rows.at(selected)))
                     model.fireTableDataChanged();
                 for (int i = 0; i < selected.length; i++)
                     table.addRowSelectionInterval(selected[i], selected[i]);
@@ -1285,6 +1295,29 @@ public class ExecutableWindow extends JPanel implements EditorTab
     private static final class WidthTrackingPanel extends JPanel implements Scrollable
     {
         WidthTrackingPanel() { super(new BorderLayout()); }
+        private int laidOutAt = -1;
+        /** Wrapped text and wrapped button rows know their height only once they have their width: after a
+            change of width, lay out once more, so nothing is drawn over the note or the buttons (2026-12-05). */
+        public void doLayout()
+        {
+            super.doLayout();
+            if (getWidth() != laidOutAt)
+            {
+                laidOutAt = getWidth();
+                SwingUtilities.invokeLater(new Runnable() {
+                    public void run() { invalidateAll(WidthTrackingPanel.this); revalidate(); repaint(); }
+                });
+            }
+        }
+
+        /** Marks every panel inside out of date: revalidate alone lays out again only the ones already marked. */
+        private static void invalidateAll(Component c)
+        {
+            c.invalidate();
+            if (c instanceof Container)
+                for (Component child : ((Container) c).getComponents())
+                    invalidateAll(child);
+        }
         public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
         public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return 16; }
         public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return Math.max(16, r.height - 32); }
@@ -1399,15 +1432,17 @@ public class ExecutableWindow extends JPanel implements EditorTab
             public void stateChanged(javax.swing.event.ChangeEvent e) { show.run(); }
         });
         show.run();
-        // the mouse wheel over the picture turns it too (Hrvoje, 2026-11-13)
-        picture.addMouseWheelListener(new java.awt.event.MouseWheelListener() {
+        // the mouse wheel over the picture turns it too (Hrvoje, 2026-11-13), and over the Turn bar (2026-12-05)
+        java.awt.event.MouseWheelListener wheel = new java.awt.event.MouseWheelListener() {
             public void mouseWheelMoved(java.awt.event.MouseWheelEvent e) {
                 int n = LiveriesPage.positions(tab);
                 turn.setValue((turn.getValue() + e.getWheelRotation() + n) % n);
             }
-        });
+        };
+        picture.addMouseWheelListener(wheel);
+        turn.addMouseWheelListener(wheel);
         // jump to the usual views (Hrvoje, 2026-11-16)
-        JPanel views = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JPanel views = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 0));    // wraps rather than hiding buttons when narrow (2026-12-05)
         String[] viewNames = LiveriesPage.views(tab);
         for (int i = 0; i < viewNames.length; i++)
         {
@@ -1443,7 +1478,7 @@ public class ExecutableWindow extends JPanel implements EditorTab
      * The Cars tab's picture (Hrvoje, 2026-11-21; one view since 2026-11-25): the
      * game's 3D car as its chase camera and the camera in front see it, from their
      * height, turning all the way round, with the driver's helmet. Team slot 1
-     * shows either of its two designs.
+     * shows either of its two layouts.
      */
     private JComponent closeUpOrDistant(final LiveriesPage page, final JTable table, final LiveryRows rows,
                                         LiveryPicture.Colours colours, java.util.List<LiveryPicture> shown,
@@ -1473,13 +1508,15 @@ public class ExecutableWindow extends JPanel implements EditorTab
         });
         rowChanged.add(show);
         show.run();
-        picture.addMouseWheelListener(new java.awt.event.MouseWheelListener() {
+        java.awt.event.MouseWheelListener wheel = new java.awt.event.MouseWheelListener() {
             public void mouseWheelMoved(java.awt.event.MouseWheelEvent e) {
                 int n = LiveriesPage.HEADINGS;
                 turn.setValue((turn.getValue() + e.getWheelRotation() + n) % n);
             }
-        });
-        JPanel views = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        };
+        picture.addMouseWheelListener(wheel);
+        turn.addMouseWheelListener(wheel);              // the Turn bar too, as on the helmets (2026-12-05)
+        JPanel views = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 0));    // wraps rather than hiding buttons when narrow (2026-12-05)
         for (int i = 0; i < LiveriesPage.CLOSE_UP_VIEWS.length; i++)
         {
             final int view = i;
@@ -1492,8 +1529,8 @@ public class ExecutableWindow extends JPanel implements EditorTab
             views.add(b);
         }
 
-        // team slot 1: its two designs, and the note saying where the game uses each
-        JPanel designs = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        // team slot 1: its two layouts, and the note saying where the game uses each
+        JPanel designs = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 0));
         ButtonGroup group = new ButtonGroup();
         for (final String design : new String[] { LiveriesPage.MCLAREN_DESIGN, LiveriesPage.USUAL_DESIGN })
         {
@@ -1625,12 +1662,17 @@ public class ExecutableWindow extends JPanel implements EditorTab
             }
         });
         show.run();
-        picture.addMouseWheelListener(new java.awt.event.MouseWheelListener() {     // the wheel steps too (Hrvoje, 2026-11-13)
+        // the wheel steps too (Hrvoje, 2026-11-13): over the picture, and over the buttons and the picture's number (2026-12-05)
+        java.awt.event.MouseWheelListener wheel = new java.awt.event.MouseWheelListener() {
             public void mouseWheelMoved(java.awt.event.MouseWheelEvent e) {
                 index[0] = (index[0] + e.getWheelRotation() % count + count) % count;
                 show.run();
             }
-        });
+        };
+        picture.addMouseWheelListener(wheel);
+        previous.addMouseWheelListener(wheel);
+        next.addMouseWheelListener(wheel);
+        number.addMouseWheelListener(wheel);
 
         JPanel stage = new JPanel(new BorderLayout());
         stage.setBackground(PICTURE_BACKGROUND);

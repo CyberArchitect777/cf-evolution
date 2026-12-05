@@ -76,6 +76,11 @@ public final class PictureFilePage
     private final List<String> names = new ArrayList<String>();
     /** HELMETS.DAT: the driver whose name each helmet's entry shows (empty for "Car n"). */
     private final List<String> helmetDrivers = new ArrayList<String>();
+    /** HELMETS.DAT: GP.EXE, for the teams' line-ups (the helmets' order by team), or null. */
+    private final File executable;
+    /** Each team slot's two car numbers (1-40, 0 for none) and its name, read from GP.EXE; null when it cannot be read. */
+    private int[][] teamCars;
+    private String[] teamNames;
     private int[] smallPalette;
     private int colour = 15;
     private boolean replaceMode;
@@ -93,6 +98,8 @@ public final class PictureFilePage
         upper = file.getName().toUpperCase();
         small = pictures.getItemCount() > 0 && pictures.getItem(0).type == MediaContainer.SMALL_PICTURE;
         String[] drivers = game != null && upper.startsWith("HELMETS") ? game.getDriverNames() : null;
+        executable = game != null && upper.startsWith("HELMETS") ? game.getExecutable() : null;
+        readTeams();
         for (int i = 0; i < pictures.getItemCount(); i++)
         {
             int type = pictures.getItem(i).type;
@@ -120,6 +127,87 @@ public final class PictureFilePage
         {
             OPEN.add(new java.lang.ref.WeakReference<PictureFilePage>(this));
         }
+    }
+
+    // --- the menu helmets' order (Hrvoje, 2026-12-05: by driver number or by team, by team the default) ----
+
+    /** The orders offered, as on the Liveries Helmets tab; by team is the first shown. */
+    public static final String[] ORDERS = LiveriesPage.ORDERS;
+    public static final int BY_TEAM = LiveriesPage.BY_TEAM;
+    public static final String ORDER_TIP = "List the menu helmets by driver number, or team by team (each team's first driver, then its second)";
+
+    /** Whether the pictures can be listed by team: the menu helmets, when GP.EXE's teams could be read. */
+    public boolean canOrderByTeam()
+    {
+        return small && upper.startsWith("HELMETS") && teamCars != null;
+    }
+
+    /** Reads the teams' line-ups from GP.EXE (again after a save of it, which can change them). */
+    private void readTeams()
+    {
+        teamCars = null;
+        teamNames = null;
+        if (executable == null)
+            return;
+        try
+        {
+            cfevolution.data.executable.Executable exe = new cfevolution.data.executable.Executable(executable);
+            if (exe.loadData() != 0)
+                return;
+            int n = cfevolution.data.executable.GameLiveries.TEAMS;
+            int[][] cars = new int[n][2];
+            String[] names = new String[n];
+            for (int t = 0; t < n; t++)
+            {
+                cars[t][0] = exe.getGameTeams().getTeamCar(t, 0);
+                cars[t][1] = exe.getGameTeams().getTeamCar(t, 1);
+                names[t] = exe.getGameTeams().getTeamName(t);
+            }
+            teamCars = cars;
+            teamNames = names;
+        }
+        catch (RuntimeException | LinkageError e)
+        {
+            // no teams: listed by driver number only
+        }
+    }
+
+    /**
+     * The pictures in the order to list them: by number, or by team (each team's first
+     * driver then its second, team by team, then the cars in no team by number).
+     */
+    public int[] order(boolean byTeam)
+    {
+        int count = names.size();
+        List<Integer> out = new ArrayList<Integer>();
+        boolean[] listed = new boolean[count];
+        if (byTeam && canOrderByTeam())
+            for (int[] cars : teamCars)
+                for (int car : cars)
+                    if (car >= 1 && car <= count && !listed[car - 1])
+                    {
+                        listed[car - 1] = true;
+                        out.add(car - 1);
+                    }
+        for (int i = 0; i < count; i++)
+            if (!listed[i])
+                out.add(i);
+        int[] o = new int[out.size()];
+        for (int i = 0; i < o.length; i++)
+            o[i] = out.get(i);
+        return o;
+    }
+
+    /** A picture's name in the list: by team, with the helmet's team after it. */
+    public String listName(int picture, boolean byTeam)
+    {
+        String name = names.get(picture);
+        if (!byTeam || !canOrderByTeam())
+            return name;
+        for (int t = 0; t < teamCars.length; t++)
+            if (teamCars[t][0] == picture + 1 || teamCars[t][1] == picture + 1)
+                return name + "  (" + teamNames[t] + ")";
+        return name + "  (no team)";
     }
 
     private String helmetName(int n)
@@ -187,6 +275,7 @@ public final class PictureFilePage
             names.set(a, helmetName(a));
             names.set(b, helmetName(b));
         }
+        readTeams();        // GP.EXE was just saved: its line-ups may have changed too
     }
 
     public String title()

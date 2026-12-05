@@ -33,6 +33,7 @@ import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -58,6 +59,8 @@ public class PictureActivity extends Activity
     private PictureFilePage page;
     private File file;
     private int picture;
+    /** Whether the menu helmets are listed by team (else by driver number). */
+    private boolean byTeam;
     private boolean modified;
     private PictureView view;
     private TextView colour;
@@ -78,14 +81,38 @@ public class PictureActivity extends Activity
         TextView about = Ui.text(this, page.explanation(), 13);
         about.setTextColor(Color.GRAY);
         col.addView(about);
-        Spinner which = new Spinner(this);
-        ArrayAdapter<String> names = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, page.names());
-        names.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        which.setAdapter(names);
+        // the menu helmets by team or by driver number, by team to start with (Hrvoje, 2026-12-05)
+        byTeam = page.canOrderByTeam();
+        final Spinner which = new Spinner(this);
+        fillNames(which);
         which.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            public void onItemSelected(android.widget.AdapterView<?> p, View v, int position, long id) { picture = position; view.requestLayout(); view.invalidate(); }
+            public void onItemSelected(android.widget.AdapterView<?> p, View v, int position, long id)
+            {
+                int[] order = page.order(byTeam);
+                picture = position < order.length ? order[position] : 0;
+                view.requestLayout();
+                view.invalidate();
+            }
             public void onNothingSelected(android.widget.AdapterView<?> p) { }
         });
+        if (page.canOrderByTeam())
+        {
+            final Button orderButton = Ui.button(this, "Order: " + PictureFilePage.ORDERS[PictureFilePage.BY_TEAM], null);
+            orderButton.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v)
+                {
+                    byTeam = !byTeam;
+                    orderButton.setText("Order: " + PictureFilePage.ORDERS[byTeam ? PictureFilePage.BY_TEAM : 0]);
+                    int keep = picture;
+                    fillNames(which);
+                    int[] order = page.order(byTeam);
+                    for (int i = 0; i < order.length; i++)
+                        if (order[i] == keep)
+                            which.setSelection(i);
+                }
+            });
+            col.addView(orderButton);
+        }
         col.addView(which);
         view = new PictureView();
         HorizontalScrollView across = new HorizontalScrollView(this);
@@ -291,6 +318,17 @@ public class PictureActivity extends Activity
                 public void onClick(DialogInterface d, int which) { finish(); }
             })
             .setNegativeButton("Cancel", null).show();
+    }
+
+    /** The list of pictures, in the order chosen. */
+    private void fillNames(Spinner which)
+    {
+        java.util.List<String> names = new java.util.ArrayList<String>();
+        for (int p : page.order(byTeam))
+            names.add(page.listName(p, byTeam));
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        which.setAdapter(adapter);
     }
 
     /** The picture as large as fits the screen's width (a whole number of times), drawn without smoothing. */

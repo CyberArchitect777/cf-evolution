@@ -47,6 +47,17 @@ public class PictureFileTab extends JPanel implements EditorTab
     private boolean modified;
 
     private final JList<String> list;
+    /** Whether the menu helmets are listed by team (else by number); the order is read from the page each time,
+        as saving GP.EXE can change the teams' line-ups. */
+    private boolean byTeam;
+    private final Names names = new Names();
+
+    private final class Names extends javax.swing.AbstractListModel<String>
+    {
+        public int getSize() { return page.order(byTeam).length; }
+        public String getElementAt(int i) { return page.listName(page.order(byTeam)[i], byTeam); }
+        void changed() { fireContentsChanged(this, 0, Math.max(0, getSize() - 1)); }
+    }
     private final Preview preview = new Preview();
     private final JRadioButton draw = new JRadioButton(PictureFilePage.DRAW, true), replace = new JRadioButton(PictureFilePage.REPLACE);
     private final Swatches swatches = new Swatches();
@@ -58,10 +69,8 @@ public class PictureFileTab extends JPanel implements EditorTab
         this.mainWindow = mainWindow;
         this.page = new PictureFilePage(pictures, MediaContainer.load(new File(fileName)), new File(fileName), game);
         // Read from the page each time it is drawn: saving GP.EXE can swap menu helmets, and their names, in it
-        list = new JList<String>(new javax.swing.AbstractListModel<String>() {
-            public int getSize() { return page.names().size(); }
-            public String getElementAt(int i) { return page.names().get(i); }
-        });
+        byTeam = page.canOrderByTeam();      // the menu helmets by team to start with (Hrvoje, 2026-12-05)
+        list = new JList<String>(names);
         list.setName("pictures");
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.addListSelectionListener(new javax.swing.event.ListSelectionListener() {
@@ -106,10 +115,54 @@ public class PictureFileTab extends JPanel implements EditorTab
             centre.add(tools, BorderLayout.SOUTH);
         }
 
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(list), centre);
+        JComponent left = new JScrollPane(list);
+        if (page.canOrderByTeam())
+        {
+            final JComboBox<String> orders = new JComboBox<String>(PictureFilePage.ORDERS);
+            orders.setName("helmet order");
+            orders.setToolTipText(PictureFilePage.ORDER_TIP);
+            orders.setSelectedIndex(PictureFilePage.BY_TEAM);
+            orders.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent e) {
+                    int picture = selected();
+                    byTeam = orders.getSelectedIndex() == PictureFilePage.BY_TEAM;
+                    names.changed();
+                    select(picture < 0 ? 0 : picture);
+                }
+            });
+            JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            top.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
+            top.add(orders);
+            JPanel withOrder = new JPanel(new BorderLayout());
+            withOrder.add(top, BorderLayout.NORTH);
+            withOrder.add(left, BorderLayout.CENTER);
+            left = withOrder;
+        }
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, centre);
         split.setDividerLocation(260);
         add(GameFileTab.page(page.title(), page.explanation(), split));
         list.setSelectedIndex(0);
+    }
+
+    /** The picture selected in the list (its number in the file's own order), or -1. */
+    private int selected()
+    {
+        int[] order = page.order(byTeam);
+        int i = list.getSelectedIndex();
+        return i < 0 || i >= order.length ? -1 : order[i];
+    }
+
+    /** Selects a picture (by its number in the file's own order). */
+    private void select(int picture)
+    {
+        int[] order = page.order(byTeam);
+        for (int i = 0; i < order.length; i++)
+            if (order[i] == picture)
+            {
+                list.setSelectedIndex(i);
+                list.ensureIndexIsVisible(i);
+                return;
+            }
     }
 
     private static JButton button(String text, String name, final Runnable action)
@@ -144,7 +197,7 @@ public class PictureFileTab extends JPanel implements EditorTab
 
         Rectangle area()
         {
-            int picture = list.getSelectedIndex();
+            int picture = selected();
             if (picture < 0)
                 return null;
             int w = page.width(picture), h = page.height(picture);
@@ -158,7 +211,7 @@ public class PictureFileTab extends JPanel implements EditorTab
 
         protected void paintComponent(Graphics g)
         {
-            int picture = list.getSelectedIndex();
+            int picture = selected();
             Rectangle a = area();
             if (picture < 0 || a == null)
                 return;
@@ -173,7 +226,7 @@ public class PictureFileTab extends JPanel implements EditorTab
 
         void paintAt(MouseEvent e)
         {
-            int picture = list.getSelectedIndex();
+            int picture = selected();
             Rectangle a = area();
             if (!page.small || picture < 0 || a == null || !a.contains(e.getPoint()))
                 return;
@@ -235,14 +288,14 @@ public class PictureFileTab extends JPanel implements EditorTab
 
     private void revertPicture()
     {
-        int picture = list.getSelectedIndex();
+        int picture = selected();
         if (picture >= 0)
             changed(page.revert(picture));
     }
 
     private void clearPicture()
     {
-        int picture = list.getSelectedIndex();
+        int picture = selected();
         if (picture < 0)
             return;
         page.clear(picture);
@@ -253,7 +306,7 @@ public class PictureFileTab extends JPanel implements EditorTab
 
     private void exportPicture()
     {
-        int picture = list.getSelectedIndex();
+        int picture = selected();
         if (picture < 0)
             return;
         JFileChooser chooser = new JFileChooser(new File(fileName).getAbsoluteFile().getParentFile());
@@ -272,7 +325,7 @@ public class PictureFileTab extends JPanel implements EditorTab
 
     private void importPicture()
     {
-        int picture = list.getSelectedIndex();
+        int picture = selected();
         if (picture < 0)
             return;
         JFileChooser chooser = new JFileChooser(new File(fileName).getAbsoluteFile().getParentFile());
