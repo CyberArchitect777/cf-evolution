@@ -44,7 +44,7 @@ public class SoundEffectsTab extends GameFileTab
     private final JPanel form = new JPanel(new GridBagLayout());
     private int row;
     private final JButton play = new JButton(SoundPreview.PLAY);
-    private javax.sound.sampled.Clip clip;
+    private SoundPlayer player;
     private int playing;            // counts plays, so a finished one does not reset a newer one
 
     public SoundEffectsTab(SoundEffectsFile file, String fileName, MainGUI mainWindow) throws IOException
@@ -103,7 +103,7 @@ public class SoundEffectsTab extends GameFileTab
      */
     private void playOrStop()
     {
-        if (clip != null)
+        if (player != null || !play.getText().equals(SoundPreview.PLAY))
         {
             stopSound();
             return;
@@ -115,58 +115,95 @@ public class SoundEffectsTab extends GameFileTab
         new Thread(new Runnable() {
             public void run()
             {
+                final short[] samples;
                 try
                 {
-                    byte[] wav = SoundPreview.wav(SoundPreview.play(file, s));
-                    final javax.sound.sampled.AudioInputStream in = javax.sound.sampled.AudioSystem.getAudioInputStream(
-                        new java.io.ByteArrayInputStream(wav));
-                    final javax.sound.sampled.Clip c = javax.sound.sampled.AudioSystem.getClip();
-                    c.open(in);
+                    samples = SoundPreview.play(file, s);
+                }
+                catch (final Exception | LinkageError x)
+                {
+                    failed(mine, null, x);
+                    return;
+                }
+                try
+                {
+                    final SoundPlayer[] made = new SoundPlayer[1];
+                    made[0] = SoundPlayer.play(samples, SoundPreview.RATE, new SoundPlayer.Ended() {
+                        public void ended()
+                        {
+                            SwingUtilities.invokeLater(new Runnable() {
+                                public void run() { if (mine == playing) { player = null; play.setText(SoundPreview.PLAY); } }
+                            });
+                        }
+                    });
                     SwingUtilities.invokeLater(new Runnable() {
                         public void run()
                         {
                             if (mine != playing)
-                            {
-                                c.close();          // stopped while it was being made
-                                return;
-                            }
-                            clip = c;
-                            c.addLineListener(new javax.sound.sampled.LineListener() {
-                                public void update(javax.sound.sampled.LineEvent ev)
-                                {
-                                    if (ev.getType() == javax.sound.sampled.LineEvent.Type.STOP)
-                                        SwingUtilities.invokeLater(new Runnable() { public void run() { if (clip == c) stopSound(); } });
-                                }
-                            });
-                            c.start();
+                                made[0].stop();     // stopped while it was being made
+                            else
+                                player = made[0];
                         }
                     });
                 }
-                catch (Exception | LinkageError x)
+                catch (final Exception | LinkageError x)
                 {
-                    SwingUtilities.invokeLater(new Runnable() {
-                        public void run()
-                        {
-                            if (mine != playing)
-                                return;
-                            play.setText(SoundPreview.PLAY);
-                            cfevolution.gui.MessageBoxes.show(SoundEffectsTab.this, SoundPreview.NOT_PLAYED);
-                        }
-                    });
+                    failed(mine, samples, x);
                 }
             }
         }, "sound preview").start();
     }
 
+    /**
+     * The sound could not be made or played: says so and, when it was made, offers it as
+     * a WAV file to play in another program. The reason goes to the console for whoever
+     * is helping (it is technical, so not in the message).
+     */
+    private void failed(final int mine, final short[] samples, Throwable why)
+    {
+        System.err.println("Sound preview could not be played: " + why);
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run()
+            {
+                if (mine != playing)
+                    return;
+                play.setText(SoundPreview.PLAY);
+                if (samples == null)
+                    cfevolution.gui.MessageBoxes.show(SoundEffectsTab.this, SoundPreview.NOT_PLAYED);
+                else if (cfevolution.gui.MessageBoxes.choose(SoundEffectsTab.this, SoundPreview.NOT_PLAYED_SAVE) == 0)
+                    saveWav(samples);
+            }
+        });
+    }
+
+    private void saveWav(short[] samples)
+    {
+        javax.swing.JFileChooser chooser = new javax.swing.JFileChooser();
+        String name = SoundEffectsPage.SOUNDS[Math.max(0, list.getSelectedIndex())].replaceAll("[^A-Za-z0-9]+", " ").trim();
+        chooser.setSelectedFile(new File(name + ".wav"));
+        if (chooser.showSaveDialog(this) != javax.swing.JFileChooser.APPROVE_OPTION)
+            return;
+        File f = chooser.getSelectedFile();
+        if (!f.getName().toLowerCase().endsWith(".wav"))
+            f = new File(f.getPath() + ".wav");
+        try
+        {
+            Files.write(f.toPath(), SoundPreview.wav(samples));
+        }
+        catch (IOException x)
+        {
+            cfevolution.gui.MessageBoxes.show(this, SoundPreview.WAV_NOT_SAVED);
+        }
+    }
+
     private void stopSound()
     {
         playing++;
-        if (clip != null)
+        if (player != null)
         {
-            javax.sound.sampled.Clip c = clip;
-            clip = null;
-            c.stop();
-            c.close();
+            SoundPlayer p = player;
+            player = null;
+            p.stop();
         }
         play.setText(SoundPreview.PLAY);
     }
@@ -180,7 +217,7 @@ public class SoundEffectsTab extends GameFileTab
     /** Builds the page for the chosen sound from the file as it now stands. */
     private void fillForm()
     {
-        if (clip != null || !play.getText().equals(SoundPreview.PLAY))
+        if (player != null || !play.getText().equals(SoundPreview.PLAY))
             stopSound();
         play.setToolTipText(SoundPreview.about(Math.max(0, list.getSelectedIndex())));
         form.removeAll();

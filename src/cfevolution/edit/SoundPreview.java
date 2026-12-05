@@ -46,6 +46,11 @@ public final class SoundPreview
     public static final int RATE = 44100;
     public static final String PLAY = "Play", STOP = "Stop";
     public static final Message NOT_PLAYED = Message.error("Play", "The sound could not be played on this computer.");
+    /** The desktop's version, when the sound was made but no sound device would play it. */
+    public static final Message NOT_PLAYED_SAVE = Message.choose(Message.Kind.ERROR, "Play",
+        "The sound could not be played on this computer.\n\nYou can save it as a WAV file and play it in another program.",
+        "Save as WAV...", "Close");
+    public static final Message WAV_NOT_SAVED = Message.error("Save as WAV", "The WAV file could not be saved there. Try another folder.");
 
     private static final int TICK_RATE = 300, PER_TICK = RATE / TICK_RATE;
     /** Louder than the chip's own level, the same for every sound, so their loudness compares as in the game. */
